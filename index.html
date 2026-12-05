@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Stash Grid</title>
+<title>Red Light Green Light</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600&display=swap">
 <style>
 :root{--panel:#16121f;--line:#2b2438;--tx:#ece8f4;--dim:#9a90ad;--ac:#ff4f8b;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -34,7 +34,7 @@ button,select,textarea,.btn{font:inherit;color:var(--tx);background:#221b30;bord
 :focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 #bar{position:fixed;z-index:5;top:calc(8px + env(safe-area-inset-top,0px));right:8px;display:flex;gap:6px;transition:opacity .3s}
 body.idle #bar{opacity:0;pointer-events:none}
-#bar>*{background:rgba(18,14,26,.78);backdrop-filter:blur(8px)}
+#bar>*{background:rgba(18,14,26,.9)}
 #panel{position:fixed;z-index:6;left:0;right:0;bottom:0;max-height:76%;overflow:auto;background:var(--panel);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:12px 16px calc(16px + env(safe-area-inset-bottom,0px));transform:translateY(105%);transition:transform .25s;overscroll-behavior:contain}
 #panel.open{transform:none}
 @media(min-width:760px){#panel{left:auto;top:0;width:340px;max-height:none;border-radius:0;border-top:0;border-left:1px solid var(--line);padding-top:calc(12px + env(safe-area-inset-top,0px));transform:translateX(105%)}}
@@ -55,31 +55,42 @@ summary{cursor:pointer;padding:8px 0;font-weight:600;list-style-position:inside}
 #list button{min-height:30px;padding:2px 10px}
 .note{color:var(--dim);font-size:12px;margin:4px 0}
 #diag{position:fixed;z-index:7;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));background:#2a1020;border:1px solid var(--ac);border-radius:12px;padding:12px 14px;font-size:13px}
+#lamp{display:grid;place-items:center;transition:background .12s,box-shadow .12s}
+#lamp b{font-size:clamp(40px,14vw,110px);letter-spacing:.08em;opacity:0;text-shadow:0 2px 20px #000}
+#lamp.gr{box-shadow:inset 0 0 0 8px #19e05a,inset 0 0 70px rgba(25,224,90,.35)}
+#lamp.rd{background:rgba(220,20,40,.55);box-shadow:inset 0 0 0 8px #ff2740}
+#lamp.yl{box-shadow:inset 0 0 0 8px #ffc21a,inset 0 0 60px rgba(255,194,26,.3)}
+#lamp.rd b,#lamp.yl b{opacity:.9}
+#hud{position:fixed;z-index:6;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;align-items:center}
+#hud span{flex:1;font-weight:600;text-shadow:0 1px 8px #000}
+.lite #spiral,.lite #tint{display:none!important}.lite #fx{animation:none!important}.lite #grid{filter:none!important}
 input[type=file]{display:none}
 </style></head>
 <body>
 <div id="stage">
  <div id="fx"><div id="grid"></div></div>
  <div class="ov" id="vig"></div><div class="ov" id="scan"></div><div class="ov" id="tint"></div>
- <div class="ov" id="spiral"><i></i></div><div class="ov" id="txt"></div>
- <div id="empty"><h1>Your stash, your grid.</h1>
-  <p>Add clips and they play together in a grid you control. On a phone the picker lists Google Drive, Files and Photos, and you can select a whole batch at once.</p>
+ <div class="ov" id="spiral"><i></i></div><div class="ov" id="txt"></div><div class="ov" id="lamp"><b id="lbl"></b></div>
+ <div id="empty"><h1>Red light, green light.</h1>
+  <p>Add your clips and some audio, then press Play. Green means the clips run. Red means everything freezes and you stop.</p>
   <button class="btn pri" id="dgo">Add a Google Drive folder</button>
   <label class="btn">Add clips from this device<input type="file" multiple accept="video/*,image/*" class="pick"></label>
   <p>Nothing is uploaded. Clips stay on this device.</p></div>
 </div>
 <div id="bar">
  <label class="btn pri">Add<input type="file" multiple accept="video/*,image/*" class="pick"></label>
- <button id="shuf">Shuffle</button><button id="full">Full screen</button><button id="gear">Settings</button>
+ <button class="btn pri" id="play">Play</button><button id="shuf">Shuffle</button><button id="full">Full screen</button><button id="gear">Settings</button>
 </div>
+<div id="hud" hidden><span id="hs"></span><button class="btn pri" id="slip">I slipped</button><button class="btn" id="stopb">Stop</button></div>
 <div id="diag" hidden></div>
 <aside id="panel" aria-label="Settings"><header>Stash Grid <button id="close">Close</button></header><div id="ctl"></div></aside>
 <script>
 (()=>{
 const $=s=>document.querySelector(s),mk=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.textContent=h;return e};
-const D={cols:matchMedia('(max-width:760px)').matches?2:3,rows:2,gap:2,radius:0,fit:'cover',mirror:0,rotate:20,speed:1,sound:'off',rnd:1,keep:1,gkey:'',gfolder:'',hue:0,sat:100,con:100,bri:100,blur:0,gray:0,sepia:0,invert:0,anim:'none',ads:5,vig:30,scan:0,tint:0,tc:'#ff2d6f',bl:'overlay',spiral:0,sps:12,txt:'',ti:4,ts:3,to:90};
+const D={cols:matchMedia('(max-width:760px)').matches?2:3,rows:2,gap:2,radius:0,fit:'cover',mirror:0,rotate:20,speed:1,sound:'off',rnd:1,keep:1,diff:'Medium',ramp:8,am:'always',cv:60,gkey:'',gfolder:'',hue:0,sat:100,con:100,bri:100,blur:0,gray:0,sepia:0,invert:0,anim:'none',ads:5,vig:30,scan:0,tint:0,tc:'#ff2d6f',bl:'overlay',spiral:0,sps:12,txt:'',ti:4,ts:3,to:90};
 let S={...D};try{Object.assign(S,JSON.parse(localStorage.getItem('sg')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('sg',JSON.stringify(S))}catch(e){}};
+if(!S.v2){S.v2=1;S.cols=matchMedia('(max-width:760px)').matches?1:2;S.rows=2;S.spiral=0;S.tint=0;S.blur=0;S.anim='none';S.rotate=90;S.rnd=0;save()}
 const grid=$('#grid'),clips=[];let bag=[],T1,T2,wi=0,ui={};
 
 /* storage of clips on this device (IndexedDB, best effort) */
@@ -90,14 +101,14 @@ const tx=async(m,fn)=>{const d=await db;if(!d)return;try{return await new Promis
 const next=()=>{if(!clips.length)return null;if(!bag.length)bag=clips.map((_,i)=>i).sort(()=>Math.random()-.5);return clips[bag.pop()]};
 function mount(cell,c){
  const o=cell.querySelector('video');if(o){o.pause();o.removeAttribute('src');o.load()}
- cell.replaceChildren();if(!c)return;let m;
+ cell.replaceChildren();cell._t=Date.now();if(!c)return;let m;
  if(c.type.startsWith('image')){m=new Image();m.src=c.url;m.alt=''}
- else{m=document.createElement('video');m.muted=true;m.loop=true;m.autoplay=true;m.playsInline=true;m.preload='metadata';m.disablePictureInPicture=true;
-  m.onloadedmetadata=()=>{if(S.rnd&&isFinite(m.duration)&&m.duration>4)m.currentTime=Math.random()*m.duration*.9;m.playbackRate=S.speed;m.play().catch(()=>{})};
-  m.onerror=()=>fail(c,cell);m.src=c.url}
+ else{m=document.createElement('video');m.muted=true;m.loop=true;m.autoplay=!frozen();m.playsInline=true;m.preload='metadata';m.disablePictureInPicture=true;
+  m.onloadedmetadata=()=>{if(S.rnd&&isFinite(m.duration)&&m.duration>4)m.currentTime=Math.random()*m.duration*.9;m.playbackRate=S.speed;if(!frozen())m.play().catch(()=>{})};
+  m.onplaying=()=>m._p=1;m.onerror=()=>fail(c,cell);m.src=c.url}
  cell.append(m);snd()}
 function build(){grid.replaceChildren();for(let i=0;i<S.cols*S.rows;i++){const c=mk('div','cell');grid.append(c);mount(c,next())}}
-function swap(){const cs=[...grid.children];if(!cs.length||clips.length<2)return;const k=Math.max(1,Math.ceil(cs.length/3));for(let i=0;i<k;i++)mount(cs[Math.random()*cs.length|0],next())}
+function swap(){const cs=[...grid.children];if(!cs.length||clips.length<2||frozen())return;const k=Math.max(1,Math.ceil(cs.length/3));for(let i=0;i<k;i++)mount(cs[Math.random()*cs.length|0],next())}
 const snd=()=>[...grid.children].forEach((c,i)=>{const v=c.querySelector('video');if(v)v.muted=S.sound==='off'||(S.sound==='first cell'&&i>0)});
 const rate=()=>grid.querySelectorAll('video').forEach(v=>v.playbackRate=S.speed);
 function timers(){clearInterval(T1);if(S.rotate>0)T1=setInterval(swap,S.rotate*1000)}
@@ -149,6 +160,12 @@ function panel(){
  const ls=mk('div');ls.id='list';d.append(br,ls);
  const kr=mk('div','row'),kl=mk('label',0,'Remember clips on this device'),kc=mk('input');kc.type='checkbox';kc.checked=!!S.keep;kc.id='c_keep';kl.htmlFor='c_keep';kc.onchange=()=>{S.keep=+kc.checked;save()};kr.append(kl,kc);
  d.append(kr,mk('p','note','Phones: tap Add, then pick Google Drive, Files or Photos in the system picker and select many at once.'));root.append(d);
+ let e=mk('details');e.open=true;e.append(mk('summary',0,'Game'));
+ [['diff','Difficulty',Object.keys(DIFF)],['ramp','Gets harder over (minutes, 0 = off)',0,30,1],['am','Audio plays',['always','green only','red only']],['cv','Cue sounds volume',0,100,1]].forEach(it=>ctl(e,it));
+ const ab=mk('div','chips'),al=mk('label','btn','Add audio'),af=mk('input');af.type='file';af.multiple=true;af.accept='audio/*';af.className='pickA';al.append(af);
+ const ar=mk('button',0,'Clear audio');ar.onclick=()=>{audios.forEach(a=>{URL.revokeObjectURL(a.url);tx('readwrite',s=>s.delete(a.id))});audios.length=0;A.pause();A.removeAttribute('src');an()};
+ const sb=mk('button','btn pri','Start game'),ap=mk('p','note');sb.onclick=start;ap.id='an';ab.append(al,ar);
+ e.append(ab,ap,sb,mk('p','note','Green: clips play. Red: everything freezes and you stop. Tap I slipped if you broke a red, it costs you a long red. Harder levels shorten greens and stretch reds over time, with no countdown. On iPhone set audio volume with the phone buttons. Audio files in your Drive folder load too.'));root.append(e);an();
  d=mk('details');d.open=true;d.append(mk('summary',0,'Google Drive folder'));
  const gi=mk('input'),gk=mk('input'),gb=mk('button','btn pri','Load folder'),gs=mk('p','note');gs.id='gs';
  gi.placeholder='Paste folder link';gi.value=S.gfolder;gk.placeholder='Google API key (one time)';gk.value=S.gkey;
@@ -175,9 +192,67 @@ function add(fl){const a=[...fl].filter(f=>/^(video|image)\//.test(f.type)||/\.(
 document.addEventListener('change',e=>{if(e.target.classList&&e.target.classList.contains('pick')){add(e.target.files);e.target.value=''}});
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();if(e.dataTransfer)add(e.dataTransfer.files)});
 
+/* ===== red light / green light ===== */
+const DIFF={Easy:{g:[8,20],r:[3,6],warn:1,fake:0},Medium:{g:[5,14],r:[4,10],warn:1,fake:0},Hard:{g:[2.5,9],r:[5,16],warn:0,fake:1},Brutal:{g:[1.2,6],r:[6,25],warn:0,fake:1}};
+const G={on:0,p:'g',slips:0,rounds:0,t0:0,last:{g:0,r:0}};let GT,WT,HT,ae=0;
+function frozen(){return G.on&&G.p==='r'}
+const audios=[],A=new Audio();let ai=-1;A.preload='auto';
+function nextTrack(){if(!audios.length)return;ai=(ai+1)%audios.length;A.src=audios[ai].url;A.play().catch(()=>{})}
+A.onended=nextTrack;A.onplaying=()=>ae=0;A.onerror=()=>{if(audios.length>1&&++ae<audios.length)nextTrack()};
+const aud=on=>{if(!audios.length)return;if(!on)A.pause();else if(!A.src)nextTrack();else A.play().catch(()=>{})};
+const an=()=>{const e=$('#an');if(e)e.textContent=audios.length?audios.length+' audio tracks':'No audio yet.'};
+function addA(f,id){const a={id:id||(crypto.randomUUID?crypto.randomUUID():String(Math.random())),name:f.name,url:URL.createObjectURL(f)};audios.push(a);an();return a}
+document.addEventListener('change',e=>{if(e.target.classList&&e.target.classList.contains('pickA')){[...e.target.files].filter(f=>/audio\/|\.(mp3|m4a|aac|wav|ogg|flac)$/i.test(f.type+' '+f.name)).forEach(f=>{const a=addA(f);if(S.keep)tx('readwrite',s=>s.put({id:a.id,file:f,a:1}))});e.target.value=''}});
+let ac;function beep(f,d,ty,v){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=ty||'sine';o.frequency.value=f;g.gain.setValueAtTime(Math.max(.0002,(v||.2)*S.cv/100),t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+d)}catch(e){}}
+const cue={g(){beep(660,.14);setTimeout(()=>beep(990,.22),120)},r(){beep(150,.55,'sawtooth',.3)},w(){beep(520,.09,'square',.12)}};
+/* timings: random, skewed, never the same beat twice, harder the longer you play */
+function len(p){const c=DIFF[S.diff]||DIFF.Medium,f=S.ramp?Math.min(1,(Date.now()-G.t0)/60000/S.ramp):0,g=p==='g';
+ let [a,b]=g?c.g:c.r;a*=g?1-.55*f:1+.5*f;b*=g?1-.5*f:1+.9*f;
+ const r=Math.random();let x;
+ if(g)x=r<.25?a*(1+.5*Math.random()):a+(b-a)*Math.pow(Math.random(),1.4);
+ else x=c.fake&&r<.25?.4+Math.random()*.45:r<.2?b*(1+.6*Math.random()):a+(b-a)*Math.pow(Math.random(),.9);
+ const l=G.last[p];if(Math.abs(x-l)<.8)x+=x>=l?.9:-.9;
+ return Math.max(g?.9:.4,x)}
+function setPhase(p,d){
+ G.p=p;clearTimeout(GT);clearTimeout(WT);if(p==='g')G.rounds++;
+ $('#lamp').className='ov '+(p==='g'?'gr':'rd');$('#lbl').textContent=p==='g'?'':'STOP';
+ grid.querySelectorAll('video').forEach(v=>p==='g'?v.play().catch(()=>{}):v.pause());
+ aud(p==='g'?S.am!=='red only':S.am!=='green only');cue[p]();
+ d=d||len(p);G.last[p]=d;GT=setTimeout(()=>setPhase(p==='g'?'r':'g'),d*1000);
+ if(p==='g'&&(DIFF[S.diff]||DIFF.Medium).warn&&d>2.6)WT=setTimeout(()=>{$('#lamp').className='ov yl';cue.w()},(d-1.2)*1000);hud()}
+const hud=()=>{const s=Math.floor((Date.now()-G.t0)/1000);$('#hs').textContent='Round '+G.rounds+' · slips '+G.slips+' · '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function stop(q){clearTimeout(GT);clearTimeout(WT);clearInterval(HT);G.on=0;G.p='g';$('#lamp').className='ov';$('#lbl').textContent='';$('#hud').hidden=true;
+ if(!q){grid.querySelectorAll('video').forEach(v=>v.play().catch(()=>{}));A.pause()}}
+function start(){
+ if(!clips.length){const b=$('#diag');b.textContent='Add some clips first.';b.hidden=false;setTimeout(()=>b.hidden=true,3000);return}
+ stop(1);G.on=1;G.t0=Date.now();G.slips=0;G.rounds=0;G.last={g:0,r:0};
+ $('#panel').classList.remove('open');$('#hud').hidden=false;cue.w();
+ if(audios.length){audios.sort(()=>Math.random()-.5);ai=-1;nextTrack();if(S.am==='red only')A.pause()}
+ grid.querySelectorAll('video').forEach(v=>v.play().catch(()=>{}));
+ $('#lamp').className='ov yl';$('#lbl').textContent='GET READY';lock();
+ GT=setTimeout(()=>setPhase('g'),3000);HT=setInterval(hud,1000);hud()}
+function slip(){if(!G.on||!G.rounds)return;G.slips++;setPhase('r',4+Math.random()*5)}
+$('#play').onclick=start;$('#slip').onclick=slip;$('#stopb').onclick=()=>stop();
+/* auto-lite: if the phone struggles, drop effects, then cells */
+let lv=0,fr=0,w0=performance.now(),dq={t:0,d:0};
+function lite(){lv++;if(lv===1)document.body.classList.add('lite');else if(lv===2){S.cols=1;S.rows=2;style();build()}else{S.cols=1;S.rows=1;style();build()}
+ const b=$('#diag');b.textContent='Lag detected, so the picture was simplified (level '+lv+'). Change it under Settings, Grid.';b.hidden=false;setTimeout(()=>b.hidden=true,5000)}
+(function raf(t){fr++;if(t-w0>4000){const s=(t-w0)/1000,fps=fr/s;fr=0;w0=t;let tot=0,dr=0;
+  grid.querySelectorAll('video').forEach(v=>{const q=v.getVideoPlaybackQuality&&v.getVideoPlaybackQuality();if(q){tot+=q.totalVideoFrames;dr+=q.droppedVideoFrames}});
+  const dd=dr-dq.d,tt=tot-dq.t;dq={t:tot,d:dr};
+  if(t>9000&&s<6&&!document.hidden&&!frozen()&&lv<3&&(fps<24||(tt>60&&dd/tt>.2)))lite()}
+ requestAnimationFrame(raf)})(w0);
+
+/* watchdog: restart paused videos, replace clips that never start (max 2 per check) */
+function watch(){if(document.hidden||frozen())return;const now=Date.now();let n=0;
+ [...grid.children].forEach(cell=>{const v=cell.querySelector('video');if(!v)return;
+  if(v.paused&&v.readyState>=2&&!v.ended){v.play().catch(()=>{});return}
+  if(!v._p&&now-cell._t>15000&&n<2&&clips.length>1){n++;mount(cell,next())}})}
+setInterval(watch,4000);
+
 /* playback failures: say why instead of showing black */
 let diag=0;
-function fail(c,cell){const d=mk('div',0,'Cannot play this clip');d.style.cssText='position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:8px;color:#9a90ad;font-size:12px';cell.replaceChildren(d);why(c)}
+function fail(c,cell){clearInterval(T1);const d=mk('div',0,'Cannot play this clip');d.style.cssText='position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:8px;color:#9a90ad;font-size:12px';cell.replaceChildren(d);why(c)}
 async function why(c){if(diag++)return;let t;const ac=new AbortController();
  try{const r=await fetch(c.url,{signal:ac.signal});
   if(r.ok)t='The file was delivered, but this browser cannot play its format ('+c.type+'). Common with .mov (HEVC), .mkv and .avi files. Try MP4 (H.264) clips.';
@@ -186,18 +261,18 @@ async function why(c){if(diag++)return;let t;const ac=new AbortController();
  const b=$('#diag');const a=mk('a',0,'Open this clip in a new tab');a.href=c.url;a.target='_blank';a.rel='noopener';a.style.cssText='display:block;margin-top:8px;color:#ff4f8b;font-weight:600';a.onclick=e=>e.stopPropagation();b.replaceChildren(t+' (tap the box to close)',a);b.hidden=false;b.onclick=()=>b.hidden=true;const g=$('#gs');if(g)g.textContent=t}
 
 /* google drive folder (public link + API key, streams with range requests) */
-async function drive(){
+async function drive(){if(!S.gentle){S.gentle=1;S.rotate=90;S.rnd=0;save();Object.values(ui).forEach(f=>f());timers()}
  const g=$('#gs'),m=S.gfolder.match(/folders\/([\w-]+)/)||S.gfolder.match(/[?&]id=([\w-]+)/)||S.gfolder.match(/^([\w-]{15,})$/),id=m&&m[1];
  if(!id||!S.gkey){g.textContent='Needs a folder link and an API key.';return}
  g.textContent='Loading…';const q=[id],found=[];
  try{while(q.length&&found.length<5000){const f=q.shift();let pt='';
   do{const r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(`'${f}' in parents and trashed=false`)+'&fields=nextPageToken,files(id,name,mimeType)&pageSize=1000&key='+S.gkey+(pt?'&pageToken='+pt:'')),j=await r.json();
    if(j.error)throw new Error(j.error.message);
-   for(const x of j.files||[]){if(x.mimeType==='application/vnd.google-apps.folder')q.push(x.id);else if(/^(video|image)\//.test(x.mimeType)&&found.length<5000)found.push(x)}
+   for(const x of j.files||[]){if(x.mimeType==='application/vnd.google-apps.folder')q.push(x.id);else if(/^(video|image|audio)\//.test(x.mimeType)&&found.length<5000)found.push(x)}
    pt=j.nextPageToken||''}while(pt&&found.length<5000)}
-  for(let i=clips.length;i--;)if(clips[i].remote)clips.splice(i,1);
-  found.forEach(x=>clips.push({id:x.id,name:x.name,type:x.mimeType,remote:1,url:`https://www.googleapis.com/drive/v3/files/${x.id}?alt=media&key=${S.gkey}`}));
-  g.textContent=found.length?found.length+' clips loaded.':'No videos found. Check the folder is shared with Anyone with the link.';changed()
+  for(let i=clips.length;i--;)if(clips[i].remote)clips.splice(i,1);for(let i=audios.length;i--;)if(audios[i].remote)audios.splice(i,1);
+  found.forEach(x=>(/^audio\//.test(x.mimeType)?audios:clips).push({id:x.id,name:x.name,type:x.mimeType,remote:1,url:`https://www.googleapis.com/drive/v3/files/${x.id}?alt=media&key=${S.gkey}`}));
+  g.textContent=found.length?found.length+' files loaded.':'No videos found. Check the folder is shared with Anyone with the link.';changed()
  }catch(e){g.textContent='Could not load: '+e.message}}
 
 /* ui */
@@ -212,6 +287,6 @@ let it;const show=()=>{document.body.classList.remove('idle');clearTimeout(it);i
 addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;if(e.key==='s'){bag=[];build()}if(e.key==='f'&&fs)fs();if(e.key==='Escape')P_.classList.remove('open')});
 
 panel();style();timers();words();build();
-tx('readonly',s=>s.getAll()).then(rows=>{if(rows&&rows.length){rows.forEach(r=>push(r.file,r.id));changed()}if(S.gfolder&&S.gkey)drive()});
+tx('readonly',s=>s.getAll()).then(rows=>{if(rows&&rows.length){rows.forEach(r=>r.a?addA(r.file,r.id):push(r.file,r.id));changed()}if(S.gfolder&&S.gkey)drive()});
 })();
 </script></body></html>
